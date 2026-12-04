@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>巴利经藏 · AI 白话翻译</title>
+<style>
+:root{--bg:#faf7f2;--fg:#2a2622;--mut:#7a7168;--card:#fff;--line:#e6dfd3;--acc:#a4562a;--hl:#f6e3c9;--ok:#2e7d4f;--err:#c0392b}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1917;--fg:#ece6dc;--mut:#9a9186;--card:#252220;--line:#38332e;--acc:#e0935a;--hl:#4a3626;--ok:#6fcf97;--err:#ff8a7a;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 "Noto Serif SC","Songti SC","PingFang SC",serif;padding-top:env(safe-area-inset-top,0px)}
+main{max-width:680px;margin:0 auto;padding:12px 14px 230px}
+h1{font-size:19px;margin:6px 0 10px}
+.row{display:flex;gap:6px;margin-bottom:6px}
+input{font:inherit;font-size:15px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);min-width:0}
+#q{flex:1}
+button{font:inherit;font-size:15px;padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}
+.sub{color:var(--mut);font-size:13px;margin-bottom:10px}
+.seg{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.id{font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--mut)}
+.id a{color:var(--acc);margin-left:8px;cursor:pointer}
+.pali{font:17px/1.9 Georgia,"Times New Roman",serif;margin:2px 0 4px}
+.w{cursor:pointer;border-bottom:1px dotted var(--mut)}.w.on{background:var(--hl);border-bottom-color:var(--acc)}
+.zh{font-size:17px}.zh.no{color:var(--mut);font-size:14px}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 14px calc(10px + env(safe-area-inset-bottom,0px))}
+footer>*{max-width:680px;margin-left:auto;margin-right:auto}
+#tip{font-size:15px;background:var(--hl);border-radius:8px;padding:6px 10px;margin-bottom:6px}
+#st{font-size:13px;min-height:20px;color:var(--mut)}#st.err{color:var(--err)}#st.ok{color:var(--ok)}
+.btns{display:flex;gap:8px}
+.big{flex:1;background:var(--acc);border-color:var(--acc);color:#fff;font-size:18px;padding:12px}
+.big:disabled{opacity:.5}
+#set{position:fixed;inset:0;background:rgba(0,0,0,.55);padding:calc(16px + env(safe-area-inset-top,0px)) 14px 14px;overflow:auto}
+#set .p{max-width:520px;margin:0 auto;background:var(--card);border-radius:12px;padding:16px}
+#set label{display:block;font-size:13px;color:var(--mut);margin-top:10px}
+#set input{width:100%}
+#set .btns{margin-top:14px;flex-wrap:wrap}
+.f{font-size:12px;color:var(--mut);margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>巴利经藏 · AI 白话翻译</h1>
+<div class="row"><button id="pv">‹</button><input id="q" value="dn1" placeholder="dn1 / mn10 / sn35.19 / an3.65" autocapitalize="off"><button id="nx">›</button><button id="op">打开</button><button id="gs">⚙</button></div>
+<div class="sub" id="prog">先点右上 ⚙ 填入 API Key，再点“打开”</div>
+<div id="list"></div>
+</main>
+<footer>
+<div id="tip" hidden></div>
+<div id="st"></div>
+<div class="btns"><button id="go" class="big" disabled>请先打开一部经</button><button id="all" disabled>翻完本经</button></div>
+</footer>
+<div id="set" hidden><div class="p">
+<b>设置</b>
+<label>API Key（硅基流动）</label><input id="k" type="password" autocomplete="off">
+<label>接口地址</label><input id="b">
+<label>模型</label><input id="m">
+<label>每次翻译几句（建议 6–10，越少越准）</label><input id="n" type="number" min="1" max="20">
+<div class="btns"><button id="sv" class="big" style="font-size:16px;padding:9px">保存并测试</button><button id="cl">关闭</button></div>
+<div class="btns"><button id="ex">导出备份</button><label style="margin:0"><button onclick="this.nextElementSibling.click()" type="button">导入备份</button><input id="im" type="file" accept=".json" hidden></label></div>
+<div class="f">API Key 只存在这台设备的浏览器里；译文也只存在本机浏览器，换设备或清理浏览器数据前请先“导出备份”。</div>
+<div id="tst" class="f"></div>
+</div></div>
+<script>
+const $=s=>document.querySelector(s);
+const U="https://raw.githubusercontent.com/suttacentral/bilara-data/published/root/pli/ms/sutta/";
+const SYS=`你是精通巴利语与佛教义学的译者，把巴利文《尼柯耶》逐句译成通顺的现代汉语白话（简体）。
+规则：
+1. 用今天的人说话的方式翻译；不用文言虚词和句式（之、乎、者、也、焉、矣、曰、谓、诸、汝、吾、尔等）。
+2. 忠实原文，不增不减，不解释、不总结；一个句段对应一段译文，句段在中途断开时译文也在同处断开。
+3. 术语与专名全经一致。术语表：Bhagavā=世尊；bhikkhu=比丘；bhikkhunī=比丘尼；Tathāgata=如来；Buddha=佛陀；dhamma=法；saṅgha=僧团；Gotama=乔达摩；samaṇa=沙门；brāhmaṇa=婆罗门；kamma=业；nibbāna=涅槃；sati=念；samādhi=定；paññā=慧；sīla=戒；dukkha=苦；anicca=无常；anattā=无我；taṇhā=渴爱；upādāna=执取；vedanā=受；saññā=想；saṅkhārā=行；viññāṇa=识；khandha=蕴；Ānanda=阿难；Sāriputta=舍利弗；Moggallāna=目犍连；Sāvatthī=舍卫城；Rājagaha=王舍城；Jetavana=祇树林。表外专名用通行译名或音译，并前后一致。
+4. 重复出现的套语，每次译法相同。
+5. 原文的引语（…ti）译成中文引号“”。
+6. 每句另挑最多 6 个重要词，给出原文中的词形和贴合本句的中文义（不超过 10 个字）。
+只输出 JSON，不要任何其他文字：{"items":[{"id":"句段编号","b":"译文","g":[["词形","中文义"]]}]}`;
+let cfg={key:"",base:"https://api.siliconflow.cn/v1",model:"deepseek-ai/DeepSeek-V3.2",n:8};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem("cfg")||"{}"))}catch(e){}
+let uid="",segs=[],tr={},busy=false,stop=false,loop=false,selW=null;
+const dbp=new Promise((ok,no)=>{const r=indexedDB.open("pali-reader",1);r.onupgradeneeded=()=>{r.result.createObjectStore("tr");r.result.createObjectStore("src")};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function idb(st,mode,fn){const d=await dbp;return new Promise((ok,no)=>{const t=d.transaction(st,mode),q=fn(t.objectStore(st));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>no(t.error)})}
+async function loadTr(){tr={};const d=await dbp;return new Promise(ok=>{const s=d.transaction("tr").objectStore("tr");let n=segs.length;if(!n)return ok();segs.forEach(x=>{const q=s.get(x.id);q.onsuccess=()=>{if(q.result)tr[x.id]=q.result;if(!--n)ok()}})})}
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nk=s=>String(s).toLowerCase().replace(/ṃ/g,"ṁ").replace(/[^\p{L}]+/gu," ").trim();
+function say(t,c){const e=$("#st");e.textContent=t;e.className=c||""}
+function segHTML(i){
+  const s=segs[i],t=tr[s.id];
+  const p=s.pali.split(/(\s+)/).map(w=>{const m=w.match(/^([^\p{L}]*)([\p{L}]+)([^\p{L}]*)$/u);return m?esc(m[1])+'<span class="w" data-i="'+i+'" data-k="'+esc(nk(m[2]))+'">'+esc(m[2])+'</span>'+esc(m[3]):esc(w)}).join("");
+  return '<div class="seg" id="s-'+i+'"><div class="id">'+esc(s.id)+(t?' <a data-re="'+i+'">↻ 重译</a>':'')+'</div><div class="pali">'+p+'</div><div class="zh'+(t?'':' no')+'">'+(t?esc(t.b):'（未翻译）')+'</div></div>';
+}
+function paint(i){const e=$("#s-"+i);if(e)e.outerHTML=segHTML(i)}
+function render(){$("#list").innerHTML=segs.map((_,i)=>segHTML(i)).join("");prog();ui()}
+function remaining(){return segs.filter(s=>!tr[s.id]).length}
+function prog(){const d=segs.length-remaining();$("#prog").textContent=uid+"　已译 "+d+" / "+segs.length+" 句"}
+function ui(){
+  const r=remaining(),g=$("#go"),a=$("#all");
+  g.disabled=busy||!segs.length||!r;a.disabled=!segs.length||(!busy&&!r);
+  g.textContent=!segs.length?"请先打开一部经":busy?"翻译中…":r?"▶ 翻译接下来 "+Math.min(cfg.n,r)+" 句":"✓ 本经已翻完";
+  a.textContent=busy&&loop?"停止":"翻完本经";
+}
+async function openSutta(){
+  const m=$("#q").value.trim().toLowerCase().match(/^(dn|mn|sn|an)\s*(\d+)(?:\.(\S+))?$/);
+  if(!m)return say("经号格式如：dn1、mn10、sn35.19、an3.65","err");
+  const u=m[1]+m[2]+(m[3]?"."+m[3]:""),p=(m[1]=="sn"||m[1]=="an")?m[1]+"/"+m[1]+m[2]+"/"+u:m[1]+"/"+u;
+  say("载入原文…");
+  let data=await idb("src","readonly",s=>s.get(u));
+  if(!data){
+    try{
+      const r=await fetch(U+p+"_root-pli-ms.json");
+      if(!r.ok)throw new Error(r.status==404?"找不到这部经的原文文件（部分 AN 经文是合并文件，可换个编号试）":"载入失败 HTTP "+r.status);
+      const j=await r.json();data=Object.entries(j).map(([id,pali])=>({id,pali}));
+      await idb("src","readwrite",s=>s.put(data,u));
+    }catch(e){return say(e instanceof TypeError?"网络失败，无法连接 GitHub":e.message,"err")}
+  }
+  uid=u;segs=data;await loadTr();render();selW=null;$("#tip").hidden=true;say("");scrollTo(0,0);
+}
+async function callAI(messages,max){
+  if(!cfg.key){$("#set").hidden=false;throw new Error("请先填写 API Key")}
+  let r;
+  try{r=await fetch(cfg.base.replace(/\/+$/,"")+"/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+cfg.key},body:JSON.stringify({model:cfg.model,temperature:0.3,max_tokens:max,messages})})}
+  catch(e){throw new Error("网络请求失败：可能是网络问题，或浏览器的跨域限制")}
+  if(!r.ok){
+    let d="";try{d=(await r.text()).slice(0,120)}catch(e){}
+    throw new Error(r.status==401?"API Key 不对或已失效":r.status==429?"请求太快被限流，稍等再点":r.status==402||r.status==403?"余额不足或无权使用该模型 "+d:"接口错误 "+r.status+" "+d);
+  }
+  const j=await r.json();return j.choices[0].message.content;
+}
+async function translate(idx){
+  const ctx=[];for(let k=2;k>=1;k--){const j=idx[0]-k;if(j>=0)ctx.push(j)}
+  const user="上文（只用于衔接，不要翻译）：\n"+(ctx.map(j=>segs[j].pali+(tr[segs[j].id]?" ＝ "+tr[segs[j].id].b:"")).join("\n")||"（无）")+"\n\n请翻译下列句段：\n"+JSON.stringify(idx.map(i=>({id:segs[i].id,pali:segs[i].pali})));
+  const txt=await callAI([{role:"system",content:SYS},{role:"user",content:user}],Math.min(8192,500*idx.length+600));
+  let items;
+  try{items=JSON.parse(txt.slice(txt.indexOf("{"),txt.lastIndexOf("}")+1)).items}catch(e){throw new Error("AI 返回的格式有误，请再点一次")}
+  const rows=[];
+  (items||[]).forEach(o=>{
+    const i=idx.find(i=>segs[i].id===o.id);
+    if(i===undefined||!o.b)return;
+    tr[o.id]={b:String(o.b),g:Array.isArray(o.g)?o.g:[]};rows.push([o.id,tr[o.id]]);paint(i);
+  });
+  await idb("tr","readwrite",s=>{rows.forEach(([k,v])=>s.put(v,k))});
+  return rows.length;
+}
+async function go(all){
+  if(busy)return;
+  busy=true;stop=false;loop=all;ui();
+  try{
+    do{
+      const todo=segs.map((_,i)=>i).filter(i=>!tr[segs[i].id]).slice(0,cfg.n);
+      if(!todo.length)break;
+      say("翻译中…（"+todo.length+" 句）");
+      const ok=await translate(todo);prog();
+      if(!ok)throw new Error("这次没有得到可用译文，请再点一次");
+      const e=$("#s-"+todo[todo.length-1]);if(e)e.scrollIntoView({block:"center"});
+    }while(all&&!stop);
+    say(stop?"已停止":"这一批完成，已自动保存 ✓","ok");
+  }catch(e){say(e.message,"err")}
+  busy=false;loop=false;ui();
+}
+$("#go").onclick=()=>go(false);
+$("#all").onclick=()=>busy?(stop=true):go(true);
+$("#op").onclick=openSutta;
+$("#q").onkeydown=e=>{if(e.key==="Enter")openSutta()};
+function nav(d){const m=$("#q").value.trim().toLowerCase().match(/^(dn|mn)(\d+)$/);if(m&&+m[2]+d>0){$("#q").value=m[1]+(+m[2]+d);openSutta()}}
+$("#pv").onclick=()=>nav(-1);$("#nx").onclick=()=>nav(1);
+$("#list").onclick=async e=>{
+  const t=e.target;
+  if(t.dataset.re){if(busy)return;busy=true;ui();try{say("重译中…");await translate([+t.dataset.re]);say("已重译并保存 ✓","ok")}catch(x){say(x.message,"err")}busy=false;ui();return}
+  if(!t.classList.contains("w"))return;
+  const tip=$("#tip");
+  if(selW)selW.classList.remove("on");
+  if(selW===t){selW=null;tip.hidden=true;return}
+  selW=t;t.classList.add("on");
+  const k=t.dataset.k,g=((tr[segs[+t.dataset.i].id]||{}).g)||[];
+  let hit=null;
+  for(const x of g){if(Array.isArray(x)&&nk(x[0]).split(" ").includes(k)){hit=x;break}}
+  if(!hit)for(const x of g){if(Array.isArray(x)&&nk(x[0]).split(" ").some(w=>w.length>=4&&(k.startsWith(w)||w.startsWith(k)))){hit=x;break}}
+  tip.textContent=hit?t.textContent+" —— "+hit[1]:t.textContent+" —— 暂无词义（翻译过的句子才有词义）";
+  tip.hidden=false;
+};
+$("#gs").onclick=()=>{$("#k").value=cfg.key;$("#b").value=cfg.base;$("#m").value=cfg.model;$("#n").value=cfg.n;$("#tst").textContent="";$("#set").hidden=false};
+$("#cl").onclick=()=>{$("#set").hidden=true};
+$("#sv").onclick=async()=>{
+  cfg={key:$("#k").value.trim(),base:$("#b").value.trim(),model:$("#m").value.trim(),n:Math.max(1,Math.min(20,+$("#n").value||8))};
+  try{localStorage.setItem("cfg",JSON.stringify(cfg))}catch(e){}
+  ui();$("#tst").textContent="测试中…";
+  try{const r=await callAI([{role:"user",content:"请只回复：OK"}],20);$("#tst").textContent="连接成功 ✓ 模型回复："+r.slice(0,20)}
+  catch(e){$("#tst").textContent="失败："+e.message}
+};
+$("#ex").onclick=async()=>{
+  const k=await idb("tr","readonly",s=>s.getAllKeys()),v=await idb("tr","readonly",s=>s.getAll()),o={};
+  k.forEach((x,i)=>o[x]=v[i]);
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"}));
+  a.download="pali-translations-"+new Date().toISOString().slice(0,10)+".json";a.click();
+  $("#tst").textContent="已导出 "+k.length+" 句";
+};
+$("#im").onchange=async e=>{
+  try{const o=JSON.parse(await e.target.files[0].text()),ks=Object.keys(o);
+    await idb("tr","readwrite",s=>{ks.forEach(k=>s.put(o[k],k))});await loadTr();render();$("#tst").textContent="已导入 "+ks.length+" 句"}
+  catch(x){$("#tst").textContent="导入失败：文件格式不对"}
+};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+if(!cfg.key)$("#set").hidden=false;
+</script>
+</body>
+</html>
